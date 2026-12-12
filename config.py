@@ -14,6 +14,7 @@ class Settings:
     api_key: str
     target_dir: Path
     max_steps: int
+    timeout: float
 
 
 def load_settings() -> Settings:
@@ -32,5 +33,6 @@ def load_settings() -> Settings:
         model=os.environ["LLM_MODEL"],
         api_key=os.environ["LLM_API_KEY"],
         target_dir=target,
-        max_steps=int(os.getenv("MAX_STEPS", "8")),
+        max_steps=int(os.getenv("MAX_STEPS", "15")),
+        timeout=float(os.getenv("LLM_TIMEOUT", "180")),
     )
