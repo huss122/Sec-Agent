@@ -1,0 +1,4 @@
+openai>=1.40
+python-dotenv>=1.0
+pip-audit==2.10.1
+bandit==1.9.4
