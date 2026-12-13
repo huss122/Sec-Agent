@@ -1,7 +1,7 @@
 import json
 import os
 import re
-import subprocess
+import subprocess  # nosec B404
 import sys
 import urllib.error
 import urllib.request
@@ -18,7 +18,8 @@ OSV_URL = "https://api.osv.dev/v1/vulns/"
 
 def _run(args: list[str], cwd: Path) -> tuple[dict | None, str | None]:
     try:
-        proc = subprocess.run(
+        # Reviewed: fixed argument list, no shell, no model input.
+        proc = subprocess.run(  # nosec B603
             [sys.executable, "-m", *args],
             cwd=cwd,
             capture_output=True,
@@ -138,7 +139,8 @@ def lookup_osv(target: Path, vuln_id: str) -> dict:
         return {"error": "invalid vulnerability id"}
 
     try:
-        with urllib.request.urlopen(OSV_URL + vuln_id, timeout=20) as resp:
+        # Reviewed: fixed https URL, vuln_id is validated by VULN_ID.
+        with urllib.request.urlopen(OSV_URL + vuln_id, timeout=20) as resp:  # nosec B310
             data = json.load(resp)
     except urllib.error.HTTPError as e:
         return {"error": f"OSV returned HTTP {e.code}"}
