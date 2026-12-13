@@ -32,21 +32,23 @@ def match(finding: dict) -> dict | None:
 def score(findings: list[dict]) -> dict:
     found = []
     extra = []
-    correct_severity = 0
+    wrong_severity = []
     for finding in findings:
         expected = match(finding)
         if expected is None or expected["name"] in found:
             extra.append(f"{finding['title']} ({finding['location']})")
             continue
         found.append(expected["name"])
-        correct_severity += finding["severity"] == expected["severity"]
+        if finding["severity"] != expected["severity"]:
+            wrong_severity.append(f"{expected['name']} was {finding['severity']}, expected {expected['severity']}")
 
     names = [e["name"] for e in EXPECTED]
     return {
         "found": len(found),
         "missed": [n for n in names if n not in found],
         "extra": extra,
-        "severity": correct_severity,
+        "severity": len(found) - len(wrong_severity),
+        "wrong_severity": wrong_severity,
         "order": found == names,
         "error": None,
     }
@@ -123,6 +125,7 @@ def render(results: list[dict], model: str) -> str:
             continue
         if r["missed"]:
             notes.append(f"- Run {i} missed: {', '.join(r['missed'])}")
+        notes += [f"- Run {i} severity: {w}" for w in r["wrong_severity"]]
         notes += [f"- Run {i} extra: {' '.join(e.split())}" for e in r["extra"]]
 
     if notes:

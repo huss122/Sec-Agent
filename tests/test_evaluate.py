@@ -59,6 +59,7 @@ def test_missing_finding():
 def test_wrong_severity():
     result = score([PYYAML, SQL, KEY, JOBLIB | {"severity": "medium"}])
     assert (result["found"], result["severity"], result["order"]) == (4, 3, True)
+    assert result["wrong_severity"] == ["joblib was medium, expected low"]
 
 
 def test_wrong_order():
