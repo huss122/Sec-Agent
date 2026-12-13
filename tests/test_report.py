@@ -30,3 +30,11 @@ def test_missing_field_is_rejected():
 def test_empty_report_is_rejected():
     _, error = validate({"findings": []})
     assert error
+
+
+def test_render_includes_investigation_log():
+    from pathlib import Path
+    from report import render
+    text = render([FINDING], "m", Path("x"), ["search_code {\"text\": \"a|b\"} -> 0 results"])
+    assert "## Investigation log" in text
+    assert "1. search_code" in text and "a\\|b" in text

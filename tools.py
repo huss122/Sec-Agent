@@ -12,6 +12,7 @@ MAX_TEXT = 300
 MAX_MATCHES = 40
 MAX_FILE_LINES = 300
 READABLE_SUFFIXES = {".py", ".txt", ".toml", ".cfg", ".ini", ".json", ".yaml", ".yml"}
+EXCLUDED_DIRS = {".venv", "venv", "env", ".git", "__pycache__", "node_modules", ".pytest_cache", ".tox"}
 VULN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.:_-]{2,63}$")
 OSV_URL = "https://api.osv.dev/v1/vulns/"
 
@@ -38,22 +39,47 @@ def _run(args: list[str], cwd: Path) -> tuple[dict | None, str | None]:
         return None, "could not parse JSON output"
 
 
+def _excluded(path: Path, target: Path) -> bool:
+    return bool(set(path.relative_to(target).parts) & EXCLUDED_DIRS)
+
+
 def _source_files(target: Path):
     for path in sorted(target.rglob("*")):
-        if path.is_file() and path.suffix in READABLE_SUFFIXES and not path.is_symlink():
+        if (path.is_file() and path.suffix in READABLE_SUFFIXES
+                and not path.is_symlink() and not _excluded(path, target)):
             yield path
 
 
-def run_pip_audit(target: Path) -> dict:
-    req = target / "requirements.txt"
-    if not req.is_file():
-        return {"error": "no requirements.txt in target"}
+def _site_packages(target: Path) -> Path | None:
+    for venv in (".venv", "venv"):
+        found = sorted((target / venv).glob("[Ll]ib/**/site-packages"))
+        if found:
+            return found[0]
+    return None
 
-    data, error = _run(
-        ["pip_audit", "-r", str(req), "--no-deps", "--disable-pip",
-         "-f", "json", "--progress-spinner", "off"],
-        cwd=target,
-    )
+
+def _unpinned(req: Path) -> list[str]:
+    lines = req.read_text(encoding="utf-8", errors="replace").splitlines()
+    return [line.strip() for line in lines
+            if line.strip() and not line.strip().startswith(("#", "-")) and "==" not in line]
+
+
+def run_pip_audit(target: Path) -> dict:
+    site = _site_packages(target)
+    req = target / "requirements.txt"
+    if site:
+        source = f"installed packages in {site.relative_to(target).as_posix()}"
+        args = ["pip_audit", "--path", str(site)]
+    elif req.is_file():
+        unpinned = _unpinned(req)
+        if unpinned:
+            return {"error": f"requirements.txt has unpinned packages {unpinned[:10]} and no .venv to audit"}
+        source = "requirements.txt"
+        args = ["pip_audit", "-r", str(req), "--no-deps", "--disable-pip"]
+    else:
+        return {"error": "no requirements.txt or .venv in target"}
+
+    data, error = _run([*args, "-f", "json", "--progress-spinner", "off"], cwd=target)
     if error:
         return {"error": error}
 
@@ -73,11 +99,15 @@ def run_pip_audit(target: Path) -> dict:
                 "fix_versions": vuln.get("fix_versions", []),
                 "description": (vuln.get("description") or "")[:MAX_TEXT],
             })
-    return {"findings": findings, "count": len(findings)}
+    result = {"source": source, "findings": findings, "count": len(findings)}
+    if site and req.is_file() and _unpinned(req):
+        result["note"] = f"requirements.txt does not pin versions: {_unpinned(req)[:10]}"
+    return result
 
 
 def run_bandit(target: Path) -> dict:
-    data, error = _run(["bandit", "-r", ".", "-f", "json", "-q"], cwd=target)
+    excluded = ",".join(f"./{d}" for d in sorted(EXCLUDED_DIRS))
+    data, error = _run(["bandit", "-r", ".", "-x", excluded, "-f", "json", "-q"], cwd=target)
     if error:
         return {"error": error}
 
@@ -122,6 +152,8 @@ def read_file(target: Path, path: str) -> dict:
         return {"error": "path is outside the project"}
     if not resolved.is_file():
         return {"error": "file not found"}
+    if _excluded(resolved, target):
+        return {"error": "files in dependency and tool directories cannot be read"}
     if resolved.suffix not in READABLE_SUFFIXES:
         return {"error": f"only these file types can be read: {sorted(READABLE_SUFFIXES)}"}
 

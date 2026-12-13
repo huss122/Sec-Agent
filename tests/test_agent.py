@@ -81,3 +81,16 @@ def test_scanners_always_run_and_reach_the_model():
     assert '"bandit"' in first_message and "x.py" in first_message
     offered = {t["function"]["name"] for t in model.requests[0]["tools"]}
     assert "run_bandit" not in offered and "run_pip_audit" not in offered
+
+
+def test_log_records_actual_tool_calls():
+    log = []
+    model = FakeModel([
+        {"tool_calls": [tool_call("1", "search_code", {"text": "import joblib"})]},
+        {"tool_calls": [tool_call("2", "submit_report", {"findings": [FINDING]})]},
+    ])
+    run(settings(), client=model, scan=fake_scan, log=log)
+
+    assert log[0].startswith("scanners -> ")
+    assert log[1] == 'search_code {"text": "import joblib"} -> 0 results'
+    assert len(log) == 2

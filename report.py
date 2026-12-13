@@ -11,7 +11,7 @@ FIELDS = {
     "fix": "Concrete remediation.",
 }
 MAX_FIELD = 600
-MAX_FINDINGS = 30
+MAX_FINDINGS = 50
 
 SUBMIT_SCHEMA = {
     "type": "function",
@@ -66,7 +66,7 @@ def _cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
-def render(findings: list[dict], model: str, target: Path) -> str:
+def render(findings: list[dict], model: str, target: Path, log: list[str] | None = None) -> str:
     counts = {s: sum(f["severity"] == s for f in findings) for s in SEVERITIES}
     lines = [
         "# Security triage report",
@@ -96,6 +96,16 @@ def render(findings: list[dict], model: str, target: Path) -> str:
             f"**Why this severity:** {f['reason']}",
             "",
             f"**Fix:** {f['fix']}",
+            "",
+        ]
+    if log is not None:
+        lines += [
+            "## Investigation log",
+            "",
+            "Every tool call the agent actually made, recorded by the program (not written by the model).",
+            "Use it to check the evidence above.",
+            "",
+            *(f"{i}. {_cell(entry)}" for i, entry in enumerate(log, 1)),
             "",
         ]
     lines.append("_Generated automatically. Review before acting on it._")
