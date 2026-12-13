@@ -14,8 +14,9 @@ def call(name, args=None):
     return json.loads(call_tool(name, raw, TARGET))
 
 
-def test_unknown_tool_is_rejected():
-    assert "unknown tool" in call("run_shell", {"cmd": "dir"})["error"]
+@pytest.mark.parametrize("name", ["run_shell", "run_bandit", "run_pip_audit"])
+def test_unknown_tool_is_rejected(name):
+    assert "unknown tool" in call(name, {})["error"]
 
 
 @pytest.mark.parametrize("path", ["../FACIT.md", "../.env", "/etc/passwd", "C:/Windows/win.ini"])

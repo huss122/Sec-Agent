@@ -12,6 +12,13 @@ FINDING = {
 }
 
 
+SCAN = {"pip_audit": {"findings": [], "count": 0}, "bandit": {"findings": [{"file": "x.py"}], "count": 1}}
+
+
+def fake_scan(target):
+    return SCAN
+
+
 def tool_call(call_id, name, args):
     return {"id": call_id, "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
 
@@ -44,7 +51,7 @@ def test_full_run_with_blocked_tool_and_rejected_report():
         {"tool_calls": [tool_call("3", "submit_report", {"findings": [FINDING | {"severity": "urgent"}]})]},
         {"tool_calls": [tool_call("4", "submit_report", {"findings": [FINDING]})]},
     ])
-    findings = run(settings(), client=model)
+    findings = run(settings(), client=model, scan=fake_scan)
 
     assert [f["severity"] for f in findings] == ["high"]
     results = tool_results(model)
@@ -54,11 +61,23 @@ def test_full_run_with_blocked_tool_and_rejected_report():
 
 def test_text_answer_gets_one_nudge_then_gives_up():
     model = FakeModel([{"content": "report as text"}, {"content": "still text"}])
-    assert run(settings(), client=model) is None
+    assert run(settings(), client=model, scan=fake_scan) is None
     assert len(model.requests) == 2
 
 
 def test_stops_at_max_steps():
     model = FakeModel([{"tool_calls": [tool_call(str(i), "search_code", {"text": "x"})]} for i in range(5)])
-    assert run(settings(max_steps=3), client=model) is None
+    assert run(settings(max_steps=3), client=model, scan=fake_scan) is None
     assert len(model.requests) == 3
+
+
+def test_scanners_always_run_and_reach_the_model():
+    scanned = []
+    model = FakeModel([{"tool_calls": [tool_call("1", "submit_report", {"findings": [FINDING]})]}])
+    run(settings(), client=model, scan=lambda target: scanned.append(target) or SCAN)
+
+    assert len(scanned) == 1
+    first_message = model.requests[0]["messages"][1]["content"]
+    assert '"bandit"' in first_message and "x.py" in first_message
+    offered = {t["function"]["name"] for t in model.requests[0]["tools"]}
+    assert "run_bandit" not in offered and "run_pip_audit" not in offered

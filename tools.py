@@ -162,21 +162,26 @@ def lookup_osv(target: Path, vuln_id: str) -> dict:
     }
 
 
+SCANNERS = {
+    "pip_audit": run_pip_audit,
+    "bandit": run_bandit,
+}
+
 TOOLS = {
-    "run_pip_audit": run_pip_audit,
-    "run_bandit": run_bandit,
     "search_code": search_code,
     "read_file": read_file,
     "lookup_osv": lookup_osv,
 }
 
 TOOL_ARGS = {
-    "run_pip_audit": set(),
-    "run_bandit": set(),
     "search_code": {"text"},
     "read_file": {"path"},
     "lookup_osv": {"vuln_id"},
 }
+
+
+def run_scanners(target: Path) -> dict:
+    return {name: scanner(target) for name, scanner in SCANNERS.items()}
 
 
 def _schema(name: str, description: str, args: dict[str, str] | None = None) -> dict:
@@ -196,10 +201,6 @@ def _schema(name: str, description: str, args: dict[str, str] | None = None) -> 
 
 
 TOOL_SCHEMAS = [
-    _schema("run_pip_audit",
-            "Scan the project's requirements.txt for dependencies with known vulnerabilities."),
-    _schema("run_bandit",
-            "Scan the project's Python source code for insecure patterns (SQL injection, hardcoded secrets, unsafe deserialization)."),
     _schema("search_code",
             "Case-insensitive text search in the project's source files. Use it to check whether a package or function is actually used, e.g. 'import joblib' or 'full_load'.",
             {"text": "Plain text to search for (not a regex), 1-100 characters."}),
